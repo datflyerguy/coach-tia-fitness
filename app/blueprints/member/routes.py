@@ -62,14 +62,20 @@ def program_player(slug):
     workouts = get_workouts_for_program(db, program["id"])
     completed_ids = get_completed_workout_ids(db, user["id"], program["id"])
 
-    unlocked_reached = not program["is_sequential"]
+    # In a sequential program a workout is open once everything before it is
+    # done, which always leaves exactly one new workout available (and the
+    # first one open on day one). The previous version only ever unlocked a
+    # workout that was ALREADY complete, so the first workout of every
+    # sequential program was locked and no one could start one at all.
+    sequential = bool(program["is_sequential"])
+    blocked = False
     workout_rows = []
     for w in workouts:
         is_done = w["id"] in completed_ids
-        is_unlocked = True if not program["is_sequential"] else (unlocked_reached or is_done)
+        is_unlocked = True if not sequential else not blocked
         workout_rows.append({"workout": w, "done": is_done, "unlocked": is_unlocked})
-        if program["is_sequential"] and not is_done:
-            unlocked_reached = False
+        if sequential and not is_done:
+            blocked = True
 
     total = len(workouts)
     done_count = len(completed_ids)
