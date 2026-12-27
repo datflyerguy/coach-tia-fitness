@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{ workout['title'] }} &mdash; {{ brand_name }}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Grotesk:wght@500;700&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+
+:root{
+  --void:#05070C; --raise:#0E131E; --raise-2:#151C2B;
+  --line:rgba(255,255,255,.09); --line-hi:rgba(255,255,255,.2);
+  --bone:#F3F5FA; --ash:#8D95AA; --ash-dim:#5A6176;
+  --volt:#CFE821; --volt-deep:#8CA30F; --volt-glow:rgba(207,232,33,.22);
+  --ember:#FF6B6B;
+  --rail:72px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:var(--void);color:var(--bone);
+  font-family:'Work Sans',system-ui,sans-serif;overscroll-behavior:none}
+body{min-height:100dvh;display:flex;justify-content:center}
+.phone{width:100%;max-width:460px;height:100dvh;display:flex;flex-direction:column;
+  position:relative;background:var(--void);overflow:hidden}
+@media(min-width:620px){
+  body{align-items:center;background:#010205;padding:24px 0}
+  .phone{height:min(860px,92dvh);border:1px solid var(--line);
+    border-radius:26px;overflow:hidden;box-shadow:0 40px 120px rgba(0,0,0,.8)}
+}
+.num{font-family:'Bebas Neue',sans-serif;font-weight:400;letter-spacing:.01em;line-height:.82}
+h1,h2,h3{font-family:'Space Grotesk',sans-serif;margin:0;letter-spacing:-.015em}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+:focus-visible{outline:2px solid var(--volt);outline-offset:3px;border-radius:4px}
+
+/* ---------- top rail ---------- */
+.rail{display:flex;align-items:center;gap:14px;padding:16px 18px 14px;
+  border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;
+  background:linear-gradient(var(--void) 70%,rgba(5,7,12,.86));backdrop-filter:blur(8px)}
+.back{width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--line);
+  border-radius:9px;color:var(--ash);flex:none;font-size:15px}
+.back:hover{border-color:var(--line-hi);color:var(--bone)}
+.rail-mid{flex:1;min-width:0}
+.rail-title{font-size:12px;color:var(--ash);letter-spacing:.04em;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.ticks{display:flex;gap:3px;margin-top:7px}
+.tick{height:3px;flex:1;border-radius:2px;background:rgba(255,255,255,.12);transition:background .25s}
+.tick.done{background:var(--volt-deep)}
+.tick.now{background:var(--volt);box-shadow:0 0 10px var(--volt-glow)}
+.rail-count{font-size:12.5px;color:var(--ash);flex:none;font-variant-numeric:tabular-nums}
+.rail-count b{color:var(--bone);font-weight:600}
+
+/* ---------- screens ---------- */
+.screen{flex:1;display:none;flex-direction:column;min-height:0;overflow:hidden}
+.screen.on{display:flex}
+.pad{padding:0 20px}
+.scroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.fit{flex:1;min-height:0;display:flex;flex-direction:column}
+
+/* ---------- brief ---------- */
+.brief{padding:30px 20px 0}
+.brief .kicker{font-size:11.5px;color:var(--volt);letter-spacing:.16em;font-weight:600}
+.brief h1{font-size:30px;line-height:1.08;margin-top:10px}
+.brief .sub{color:var(--ash);font-size:14px;margin-top:12px;line-height:1.6;max-width:36ch}
+.facts{display:flex;gap:26px;margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}
+.fact .n{font-size:38px;color:var(--bone)}
+.fact .l{font-size:10.5px;color:var(--ash-dim);letter-spacing:.12em;margin-top:5px}
+.plan{margin-top:26px}
+.plan-h{font-size:11px;color:var(--ash-dim);letter-spacing:.14em;margin-bottom:10px}
+.prow{display:flex;align-items:baseline;gap:13px;padding:11px 0;border-top:1px solid var(--line)}
+.prow .i{font-family:'Bebas Neue',sans-serif;font-size:17px;color:var(--ash-dim);width:20px;flex:none}
+.prow .nm{font-size:14.5px;font-weight:500;flex:1}
+.prow .sx{font-size:12.5px;color:var(--ash);font-variant-numeric:tabular-nums;flex:none}
+
+/* ---------- exercise ---------- */
+.ex-head{padding:18px 20px 0;flex:none}
+.ex-name{font-size:24px;line-height:1.12}
+.ex-cue{font-size:12.5px;color:var(--ash);margin-top:7px;line-height:1.5;max-width:38ch;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.demo{margin:14px 20px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;
+  background:var(--raise);flex:none}
+.demo-bar{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;width:100%;font-size:12.5px;color:var(--ash)}
+.demo-bar b{color:var(--bone);font-weight:500}
+.demo-body{height:0;overflow:hidden;transition:height .3s ease}
+.demo.open .demo-body{height:150px}
+.demo-fill{height:150px;display:grid;place-items:center;border-top:1px solid var(--line);
+  background:repeating-linear-gradient(115deg,var(--raise-2) 0 12px,var(--raise) 12px 24px);
+  color:var(--ash-dim);font-size:11.5px;letter-spacing:.14em}
+.chev{transition:transform .3s}
+.demo.open .chev{transform:rotate(180deg)}
+
+.counter{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;padding:14px 20px 8px;overflow:hidden}
+.setline{font-size:11.5px;letter-spacing:.18em;color:var(--ash);font-weight:600}
+.setline em{font-style:normal;color:var(--volt)}
+.reps{font-size:clamp(76px,17vh,120px);color:var(--bone);margin-top:6px;
+  text-shadow:0 0 56px var(--volt-glow)}
+.reps.timed{font-size:clamp(58px,13vh,88px)}
+.reps-l{font-size:11.5px;letter-spacing:.2em;color:var(--ash-dim);margin-top:-4px}
+.dots{display:flex;gap:7px;margin-top:18px}
+.dot{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.14)}
+.dot.done{background:var(--volt)}
+.dot.now{background:transparent;border:2px solid var(--volt)}
+
+.logbar{display:flex;gap:10px;justify-content:center;margin-top:20px}
+.logfield{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:10px;
+  padding:9px 12px;background:var(--raise)}
+.logfield label{font-size:10.5px;letter-spacing:.1em;color:var(--ash-dim)}
+.logfield input{width:54px;background:none;border:0;color:var(--bone);font-size:17px;font-weight:600;
+  text-align:center;font-variant-numeric:tabular-nums}
+.logfield input:focus{outline:none}
+.logfield span{font-size:11.5px;color:var(--ash-dim)}
+
+.footer{padding:14px 20px calc(18px + env(safe-area-inset-bottom));border-top:1px solid var(--line);
+  background:var(--void)}
+.cta{width:100%;height:60px;border-radius:13px;background:var(--volt);color:#0A0E02;
+  font-size:15px;font-weight:600;letter-spacing:.03em;display:grid;place-items:center;
+  transition:transform .12s ease,filter .2s}
+.cta:active{transform:scale(.975)}
+.cta:hover{filter:brightness(1.06)}
+.cta.ghost{background:none;border:1px solid var(--line-hi);color:var(--bone);height:52px}
+.nextup{display:flex;align-items:center;justify-content:center;gap:7px;margin-top:12px;
+  font-size:12.5px;color:var(--ash-dim)}
+.nextup b{color:var(--ash);font-weight:500}
+
+/* ---------- rest ---------- */
+#rest{align-items:center;justify-content:center;text-align:center;padding:0 20px}
+.ringwrap{position:relative;width:252px;height:252px;display:grid;place-items:center}
+.ringwrap svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.ring-bg{fill:none;stroke:rgba(255,255,255,.08);stroke-width:7}
+.ring-fg{fill:none;stroke:var(--volt);stroke-width:7;stroke-linecap:round;
+  filter:drop-shadow(0 0 12px var(--volt-glow));transition:stroke-dashoffset .95s linear}
+.rest-n{font-size:84px;color:var(--bone);font-variant-numeric:tabular-nums}
+.rest-l{font-size:11px;letter-spacing:.22em;color:var(--ash);margin-top:2px}
+.rest-next{margin-top:30px;font-size:13.5px;color:var(--ash)}
+.rest-next b{display:block;font-family:'Space Grotesk',sans-serif;font-size:19px;color:var(--bone);
+  margin-top:7px;font-weight:700}
+.rest-btns{display:flex;gap:11px;margin-top:30px}
+.rest-btns button{border:1px solid var(--line-hi);border-radius:11px;padding:13px 22px;
+  font-size:13.5px;color:var(--bone)}
+.rest-btns button:hover{border-color:var(--volt);color:var(--volt)}
+
+/* ---------- done ---------- */
+#done{text-align:center}
+.seal{width:58px;height:58px;border-radius:50%;border:2px solid var(--volt);display:grid;
+  place-items:center;margin:24px auto 0;color:var(--volt);font-size:25px;
+  box-shadow:0 0 40px var(--volt-glow)}
+#done h1{font-size:26px;margin-top:15px}
+#done .sub{color:var(--ash);font-size:13.5px;margin-top:8px;padding:0 24px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);
+  border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:20px 20px 0}
+.stat{background:var(--void);padding:14px 8px}
+.stat .n{font-size:29px;color:var(--volt)}
+.stat .l{font-size:9.5px;letter-spacing:.11em;color:var(--ash-dim);margin-top:6px}
+.feel{margin:22px 20px 0;text-align:left}
+.feel h3{font-size:16px}
+.feel p{font-size:12.5px;color:var(--ash-dim);margin:6px 0 0}
+.feelgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.feelbtn{border:1px solid var(--line);border-radius:11px;padding:13px 10px;font-size:13.5px;
+  color:var(--ash);transition:all .18s}
+.feelbtn:hover{border-color:var(--line-hi);color:var(--bone)}
+.feelbtn.sel{border-color:var(--volt);color:var(--volt);background:rgba(207,232,33,.07)}
+.note{width:100%;margin-top:10px;background:var(--raise);border:1px solid var(--line);
+  border-radius:11px;padding:12px;color:var(--bone);font-family:inherit;font-size:13.5px;
+  resize:none;min-height:56px}
+.note:focus{outline:none;border-color:var(--line-hi)}
+.note::placeholder{color:var(--ash-dim)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+</style>
+</head>
+<body>
+<div class="phone">
+
+  <div class="rail" id="rail">
+    <a class="back" id="backBtn" href="{{ url_for('member.program_player', slug=program['slug']) }}" aria-label="Back to {{ program['name'] }}">&#8592;</a>
+    <div class="rail-mid">
+      <div class="rail-title">{{ program['name'] }}{% if week_total %} &middot; {{ week_done }} of {{ week_total }} done{% endif %}</div>
+      <div class="ticks" id="ticks"></div>
+    </div>
+    <div class="rail-count" id="railCount"></div>
+  </div>
+
+  <!-- BRIEF -->
+  <section class="screen on" id="brief">
+    <div class="scroll">
+      <div class="brief">
+        <div class="kicker">{% if already_done %}COMPLETED{% else %}TODAY{% endif %}</div>
+        <h1>{{ workout['title'] }}</h1>
+        {% if workout['description'] %}<p class="sub">{{ workout['description'] }}</p>{% endif %}
+        <div class="facts">
+          <div class="fact"><div class="n num">{{ totals.minutes }}</div><div class="l">MINUTES</div></div>
+          <div class="fact"><div class="n num">{{ totals.exercises }}</div><div class="l">EXERCISES</div></div>
+          <div class="fact"><div class="n num">{{ totals.sets }}</div><div class="l">SETS</div></div>
+        </div>
+        <div class="plan">
+          <div class="plan-h">THE PLAN</div>
+          <div id="planRows"></div>
+        </div>
+      </div>
+      <div style="height:20px"></div>
+    </div>
+    <div class="footer">
+      <button class="cta" id="startBtn">{% if already_done %}Do it again{% else %}Start workout{% endif %}</button>
+    </div>
+  </section>
+
+  <!-- EXERCISE -->
+  <section class="screen" id="work">
+    <div class="fit">
+      <div class="ex-head">
+        <h2 class="ex-name" id="exName"></h2>
+        <p class="ex-cue" id="exCue"></p>
+      </div>
+      <div class="demo" id="demo">
+        <button class="demo-bar" id="demoBar" aria-expanded="false">
+          <span id="demoLabel">Watch the demo</span>
+          <span class="chev">&#9662;</span>
+        </button>
+        <div class="demo-body"><div class="demo-fill" id="demoFill">EXERCISE DEMO</div></div>
+      </div>
+      <div class="counter">
+        <div class="setline" id="setLine"></div>
+        <div class="reps num" id="repsBig"></div>
+        <div class="reps-l" id="repsLbl">REPS</div>
+        <div class="dots" id="dots"></div>
+        <div class="logbar" id="logbar">
+          <div class="logfield">
+            <label for="wIn">WEIGHT</label>
+            <input id="wIn" type="text" inputmode="decimal" autocomplete="off">
+            <span>lb</span>
+          </div>
+          <div class="logfield">
+            <label for="rIn">DID</label>
+            <input id="rIn" type="text" inputmode="numeric" autocomplete="off">
+            <span id="rUnit">reps</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="footer">
+      <button class="cta" id="setBtn">Complete set</button>
+      <div class="nextup" id="nextUp"></div>
+    </div>
+  </section>
+
+  <!-- REST -->
+  <section class="screen" id="rest">
+    <div class="ringwrap">
+      <svg viewBox="0 0 252 252" aria-hidden="true">
+        <circle class="ring-bg" cx="126" cy="126" r="116"/>
+        <circle class="ring-fg" id="ringFg" cx="126" cy="126" r="116"/>
+      </svg>
+      <div>
+        <div class="rest-n num" id="restN">0</div>
+        <div class="rest-l">SECONDS REST</div>
+      </div>
+    </div>
+    <div class="rest-next">Up next<b id="restNext"></b></div>
+    <div class="rest-btns">
+      <button id="add15">+15 sec</button>
+      <button id="skipRest">Skip rest</button>
+    </div>
+  </section>
+
+  <!-- DONE -->
+  <section class="screen" id="done">
+    <div class="scroll">
+      <div class="seal">&#10003;</div>
+      <h1>Workout complete</h1>
+      <p class="sub" id="doneSub"></p>
+      <div class="stats">
+        <div class="stat"><div class="n num" id="dMin">0</div><div class="l">MINUTES</div></div>
+        <div class="stat"><div class="n num">{{ totals.exercises }}</div><div class="l">EXERCISES</div></div>
+        <div class="stat"><div class="n num" id="dStreak">{{ streak }}</div><div class="l">DAY STREAK</div></div>
+      </div>
+      <div class="feel">
+        <h3>How did today feel?</h3>
+        <p>Tia reads these before your check-in.</p>
+        <div class="feelgrid" id="feelGrid">
+          <button class="feelbtn" data-feel="easy">Easy</button>
+          <button class="feelbtn" data-feel="good">Good</button>
+          <button class="feelbtn" data-feel="challenging">Challenging</button>
+          <button class="feelbtn" data-feel="struggled">Struggled</button>
+        </div>
+        <textarea class="note" id="noteIn" placeholder="Anything Tia should know? (optional)"></textarea>
+      </div>
+      <div style="height:22px"></div>
+    </div>
+    <div class="footer">
+      <button class="cta" id="finishBtn">Save &amp; finish</button>
+      <a class="cta ghost" id="againBtn" href="{{ url_for('member.program_player', slug=program['slug']) }}" style="margin-top:9px;text-decoration:none">Back to {{ program['name'] }}</a>
+    </div>
+  </section>
+
+</div>
+
+<script>
+const PLAN = {{ plan_json|safe }};
+const FINISH_URL = "{{ url_for('member.finish', workout_id=workout['id']) }}";
+const NEXT_URL   = "{{ url_for('member.program_player', slug=program['slug']) }}";
+
+let ei=0, si=0, timer=null, left=0, restTotal=60, started=null, feel=null, saving=false;
+const logged = [];                       // {we_id, set, weight, reps}
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const C=2*Math.PI*116;
+$("#ringFg").style.strokeDasharray=C;
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function show(id){
+  $$(".screen").forEach(s=>s.classList.remove("on"));
+  $("#"+id).classList.add("on");
+  $("#rail").style.display=(id==="done"||id==="rest")?"none":"flex";
+}
+function buildPlan(){
+  $("#planRows").innerHTML=PLAN.map((e,i)=>
+    `<div class="prow"><span class="i">${String(i+1).padStart(2,"0")}</span>`+
+    `<span class="nm">${esc(e.name)}</span>`+
+    `<span class="sx">${e.sets} &times; ${esc(e.reps)}${e.timed?"s":""}</span></div>`).join("");
+}
+function buildTicks(){
+  $("#ticks").innerHTML=PLAN.map((_,i)=>
+    `<div class="tick ${i<ei?"done":i===ei?"now":""}"></div>`).join("");
+  $("#railCount").innerHTML=`<b>${ei+1}</b>/${PLAN.length}`;
+}
+function render(){
+  const e=PLAN[ei];
+  buildTicks();
+  $("#exName").textContent=e.name;
+  $("#exCue").textContent=e.cue;
+  $("#setLine").innerHTML=`SET <em>${si+1}</em> OF ${e.sets}`;
+  $("#repsBig").textContent=e.reps;
+  $("#repsBig").classList.toggle("timed", !!e.timed);
+  $("#repsLbl").textContent=e.timed?"SECONDS":"REPS";
+  $("#rUnit").textContent=e.timed?"sec":"reps";
+  $("#dots").innerHTML=Array.from({length:e.sets},(_,i)=>
+    `<div class="dot ${i<si?"done":i===si?"now":""}"></div>`).join("");
+  $("#logbar").style.display=e.weight?"flex":"none";
+  if(e.weight){ $("#wIn").value=e.weight; $("#rIn").value=e.reps; }
+  $("#demo").style.display=e.demo?"block":"none";
+  $("#demoLabel").innerHTML=`Watch the demo &mdash; <b>0:${String(e.demo).padStart(2,"0")}</b>`;
+  $("#demoFill").textContent=(e.equipment?e.equipment.toUpperCase()+" \u00b7 ":"")+(e.muscle||"").toUpperCase();
+  const last=si===e.sets-1, lastEx=ei===PLAN.length-1;
+  $("#setBtn").textContent=(last&&lastEx)?"Finish workout":"Complete set";
+  $("#nextUp").innerHTML=(last&&lastEx)?"":
+    (last?`Then <b>${esc(PLAN[ei+1].name)}</b>`:`Then <b>set ${si+2} of ${e.sets}</b>`);
+  $("#demo").classList.remove("open"); $("#demoBar").setAttribute("aria-expanded","false");
+}
+function recordSet(){
+  const e=PLAN[ei];
+  if(!e.weight) return;
+  const w=$("#wIn").value.trim(), r=$("#rIn").value.trim();
+  if(w||r) logged.push({we_id:e.we_id, set:si+1, weight:w, reps:r});
+  if(w) e.weight=w;                      // carry the load to the next set
+}
+function tick(){
+  $("#restN").textContent=Math.max(0,left);
+  const frac=restTotal>0?Math.max(0,left)/restTotal:0;
+  $("#ringFg").style.strokeDashoffset=C*(1-frac);
+}
+function startRest(sec){
+  if(!sec){nextStep();return;}
+  const e=PLAN[ei], last=si===e.sets-1;
+  $("#restNext").textContent=last?PLAN[ei+1].name:`Set ${si+2} of ${e.sets}`;
+  restTotal=sec; left=sec; show("rest"); tick();
+  clearInterval(timer);
+  timer=setInterval(()=>{left--;tick();if(left<=0){clearInterval(timer);nextStep();}},1000);
+}
+function nextStep(){
+  const e=PLAN[ei];
+  if(si<e.sets-1) si++;
+  else if(ei<PLAN.length-1){ ei++; si=0; }
+  else { finish(); return; }
+  render(); show("work");
+}
+function finish(){
+  clearInterval(timer);
+  const secs=started?Math.round((Date.now()-started)/1000):null;
+  window.__dur=secs;
+  $("#dMin").textContent=secs?Math.max(1,Math.round(secs/60)):"\u2014";
+  $("#doneSub").textContent="Logged against "+PLAN.length+" exercises.";
+  show("done");
+}
+$("#startBtn").onclick=()=>{started=Date.now(); ei=0; si=0; logged.length=0; render(); show("work");};
+$("#setBtn").onclick=()=>{
+  recordSet();
+  const e=PLAN[ei], last=si===e.sets-1, lastEx=ei===PLAN.length-1;
+  if(last&&lastEx){ finish(); return; }
+  startRest(last?(PLAN[ei+1].rest||0):(e.rest||0));
+};
+$("#demoBar").onclick=()=>{
+  const open=$("#demo").classList.toggle("open");
+  $("#demoBar").setAttribute("aria-expanded", open?"true":"false");
+};
+$("#add15").onclick=()=>{left+=15;restTotal+=15;tick();};
+$("#skipRest").onclick=()=>{clearInterval(timer);nextStep();};
+$("#feelGrid").onclick=ev=>{
+  const b=ev.target.closest(".feelbtn"); if(!b) return;
+  $$(".feelbtn").forEach(x=>x.classList.remove("sel"));
+  b.classList.add("sel"); feel=b.dataset.feel;
+};
+$("#finishBtn").onclick=async()=>{
+  if(saving) return;
+  saving=true;
+  const btn=$("#finishBtn"); btn.textContent="Saving\u2026";
+  try{
+    const res=await fetch(FINISH_URL,{
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({duration:window.__dur, feel:feel,
+                           note:$("#noteIn").value, sets:logged})
+    });
+    if(!res.ok) throw new Error("save failed");
+    window.location.href=NEXT_URL;
+  }catch(err){
+    saving=false;
+    btn.textContent="Try again \u2014 not saved";
+  }
+};
+// Leaving mid-workout loses the session, so say so.
+window.addEventListener("beforeunload", ev=>{
+  if(started && !saving && $("#done").classList.contains("on")===false){
+    ev.preventDefault(); ev.returnValue="";
+  }
+});
+buildPlan(); render(); show("brief");
+</script>
+</body>
+</html>

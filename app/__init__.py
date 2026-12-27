@@ -27,6 +27,13 @@ def create_app():
             with app.app_context():
                 import seed
                 seed.run()
+        # The exercise library and the workouts built from it. Runs every boot
+        # on purpose: it matches exercises by name and skips any workout that
+        # already has exercises, so it backfills an existing database without
+        # touching one that is already populated.
+        with app.app_context():
+            import seed_exercises
+            seed_exercises.run()
     except Exception as exc:  # never let setup/seeding crash boot
         app.logger.warning("Database setup skipped/failed: %s", exc)
 

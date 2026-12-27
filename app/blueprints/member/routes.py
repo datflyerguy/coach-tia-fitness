@@ -1,4 +1,6 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash
+import json
+
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
 
 from ...db import get_db
 from ...auth import login_required, current_user
@@ -13,6 +15,7 @@ from ...models.access import (
 )
 from ...ghl import send_event
 from ...models.consultations import get_upcoming_for_user
+from ...models.player import get_player_plan, plan_totals, save_session
 
 member_bp = Blueprint("member", __name__)
 
@@ -106,20 +109,15 @@ def workout_detail(workout_id):
     )
 
 
-@member_bp.route("/workouts/<int:workout_id>/complete", methods=["POST"])
-@login_required
-def complete_workout(workout_id):
-    db = get_db()
-    user = current_user()
+def _complete_and_notify(db, user, workout_id):
+    """Marks the workout done and fires the 50%/100% program events exactly
+    once, on the workout that actually crossed the threshold. Returns the
+    program row (or None)."""
     from ...models.programs import get_workout_by_id, get_program_by_id
 
     workout = get_workout_by_id(db, workout_id)
     program = get_program_by_id(db, workout["program_id"]) if workout else None
 
-    # Snapshot percent-complete BEFORE marking done, so we can tell whether
-    # this exact workout is what crossed the 50%/100% threshold — fires the
-    # continuity/backend-offer GHL events from the funnel doc exactly once,
-    # not on every workout after the threshold.
     before_pct = None
     if program:
         total = len(get_workouts_for_program(db, program["id"]))
@@ -136,7 +134,86 @@ def complete_workout(workout_id):
             send_event("program_50_percent", user["email"], user["name"], program=program["slug"])
         if before_pct < 100 <= after_pct:
             send_event("program_100_percent", user["email"], user["name"], program=program["slug"])
+    return program
 
+
+def _workout_and_program(db, user, workout_id):
+    """Loads a workout plus its program, enforcing that the member owns it.
+    Returns (workout, program, error_response)."""
+    from ...models.programs import get_workout_by_id, get_program_by_id
+
+    workout = get_workout_by_id(db, workout_id)
+    if workout is None:
+        return None, None, (render_template("member/no_access.html", slug=""), 404)
+    program = get_program_by_id(db, workout["program_id"])
+    if not program or not user_has_access(db, user["id"], program["id"]):
+        slug = program["slug"] if program else ""
+        return None, None, (render_template("member/no_access.html", slug=slug), 403)
+    return workout, program, None
+
+
+@member_bp.route("/workouts/<int:workout_id>/complete", methods=["POST"])
+@login_required
+def complete_workout(workout_id):
+    db = get_db()
+    user = current_user()
+    program = _complete_and_notify(db, user, workout_id)
     if program:
         return redirect(url_for("member.program_player", slug=program["slug"]))
     return redirect(url_for("member.dashboard"))
+
+
+@member_bp.route("/workouts/<int:workout_id>/play")
+@login_required
+def play(workout_id):
+    """The set-by-set workout player."""
+    db = get_db()
+    user = current_user()
+    workout, program, err = _workout_and_program(db, user, workout_id)
+    if err:
+        return err
+
+    plan = get_player_plan(db, workout_id, user["id"])
+    if not plan:
+        # No exercises attached yet — the simple page can still mark it done.
+        return redirect(url_for("member.workout_detail", workout_id=workout_id))
+
+    done_ids = get_completed_workout_ids(db, user["id"], program["id"])
+    workouts = get_workouts_for_program(db, program["id"])
+    done_count = len([w for w in workouts if w["id"] in done_ids])
+
+    return render_template(
+        "member/player.html",
+        workout=workout, program=program, plan=plan, plan_json=json.dumps(plan),
+        totals=plan_totals(plan), streak=get_current_streak(db, user["id"]),
+        already_done=workout_id in done_ids,
+        week_done=done_count, week_total=len(workouts),
+    )
+
+
+@member_bp.route("/workouts/<int:workout_id>/finish", methods=["POST"])
+@login_required
+def finish(workout_id):
+    """One save at the end of a session: completion, duration, how it felt,
+    and every set that was logged."""
+    db = get_db()
+    user = current_user()
+    workout, program, err = _workout_and_program(db, user, workout_id)
+    if err:
+        return jsonify({"error": "no_access"}), 403
+
+    data = request.get_json(silent=True) or {}
+    saved = save_session(
+        db, user["id"], workout_id,
+        duration_seconds=data.get("duration"),
+        feel=data.get("feel"),
+        note=data.get("note"),
+        sets=data.get("sets") or [],
+    )
+    _complete_and_notify(db, user, workout_id)
+    send_event("workout_completed", user["email"], user["name"],
+               workout=workout["title"], program=program["slug"])
+    return jsonify({
+        "ok": True, "sets_logged": saved,
+        "next": url_for("member.program_player", slug=program["slug"]),
+    })

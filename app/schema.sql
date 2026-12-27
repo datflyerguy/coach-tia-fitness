@@ -138,3 +138,45 @@ CREATE TABLE IF NOT EXISTS consultations (
 );
 
 CREATE INDEX IF NOT EXISTS idx_consultations_scheduled ON consultations(scheduled_at);
+
+-- ---------------------------------------------------------------------------
+-- Workout player (added with the set-by-set player)
+--
+-- Written as idempotent ALTERs rather than edits to the CREATE TABLEs above,
+-- so an existing database picks them up on the next boot without a separate
+-- migration step and without touching data already in it.
+-- ---------------------------------------------------------------------------
+
+-- Coaching detail the player shows alongside each exercise.
+ALTER TABLE exercises ADD COLUMN IF NOT EXISTS cue           TEXT;
+ALTER TABLE exercises ADD COLUMN IF NOT EXISTS muscle_group  TEXT;
+ALTER TABLE exercises ADD COLUMN IF NOT EXISTS equipment     TEXT;
+ALTER TABLE exercises ADD COLUMN IF NOT EXISTS demo_seconds  INTEGER;
+
+-- Rest is a property of the exercise's slot in a workout, not of the exercise:
+-- the same hip thrust rests 90s as a main lift and 45s as a warm-up.
+ALTER TABLE workout_exercises ADD COLUMN IF NOT EXISTS rest_seconds   INTEGER;
+-- Starting load shown in the weight field before the member has ever logged one.
+ALTER TABLE workout_exercises ADD COLUMN IF NOT EXISTS target_weight  TEXT;
+-- 1 = the number in the big counter is seconds, not reps (finishers, planks).
+ALTER TABLE workout_exercises ADD COLUMN IF NOT EXISTS is_timed       INTEGER NOT NULL DEFAULT 0;
+
+-- How the session went, captured on the finish screen.
+ALTER TABLE workout_completions ADD COLUMN IF NOT EXISTS duration_seconds INTEGER;
+ALTER TABLE workout_completions ADD COLUMN IF NOT EXISTS feel             TEXT;
+ALTER TABLE workout_completions ADD COLUMN IF NOT EXISTS note             TEXT;
+
+-- What was actually lifted, set by set. Kept separate from completions so a
+-- workout can be finished with no logging at all, and so the player can offer
+-- "what you did last time" without re-reading the whole history.
+CREATE TABLE IF NOT EXISTS exercise_results (
+    id                  SERIAL PRIMARY KEY,
+    user_id             INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    workout_exercise_id INTEGER NOT NULL REFERENCES workout_exercises(id) ON DELETE CASCADE,
+    set_index           INTEGER NOT NULL,   -- 1-based
+    weight              TEXT,               -- text: holds "95", "bodyweight", "red band"
+    reps                TEXT,
+    logged_at           TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD HH24:MI:SS')
+);
+
+CREATE INDEX IF NOT EXISTS idx_results_user_we ON exercise_results(user_id, workout_exercise_id, set_index);
