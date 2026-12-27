@@ -16,13 +16,14 @@ differences:
     ever changes, this is the function to revisit.)
   * Postgres has no `cursor.lastrowid`. Inserts that need the new row's id
     call `db.insert_id(...)`, which appends `RETURNING id`.
+
+Connections are opened per request rather than pooled; see connect() for why.
 """
 import os
 import re
 
 import psycopg
 from psycopg.rows import dict_row
-from psycopg_pool import ConnectionPool
 from flask import g, current_app
 
 # Timestamps are stored as TEXT in UTC ('YYYY-MM-DD HH:MM:SS'), matching what
@@ -32,9 +33,6 @@ UTC_NOW = "to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD HH24:MI:SS')"
 # Same instant in the ISO 'T' form used by consultations.scheduled_at, which is
 # written by Python's datetime.isoformat().
 UTC_NOW_ISO = "to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD\"T\"HH24:MI:SS')"
-
-_pool = None
-
 
 def _qmark_to_pyformat(sql: str) -> str:
     """`?` -> `%s`, leaving anything inside single-quoted SQL literals alone."""
@@ -51,7 +49,7 @@ def _qmark_to_pyformat(sql: str) -> str:
 
 
 class Connection:
-    """sqlite3-style facade over a pooled psycopg connection."""
+    """sqlite3-style facade over a psycopg connection."""
 
     def __init__(self, raw):
         self.raw = raw
@@ -74,46 +72,52 @@ class Connection:
     def rollback(self):
         self.raw.rollback()
 
+    def close(self):
+        self.raw.close()
 
-def get_pool():
-    """One pool per process. Opened lazily so importing the app doesn't
-    require a reachable database (tests, `--help`, build steps)."""
-    global _pool
-    if _pool is None:
-        dsn = current_app.config["DATABASE_URL"]
-        if not dsn:
-            raise RuntimeError(
-                "DATABASE_URL is not set. Point it at a PostgreSQL database "
-                "(on Render: the Internal Database URL of the Postgres instance)."
-            )
-        _pool = ConnectionPool(
-            dsn,
-            min_size=1,
-            # Render's smallest Postgres allows 100 connections; this app runs
-            # 2 gunicorn workers, so 5 each leaves plenty of headroom.
-            max_size=5,
-            open=True,
-            kwargs={"autocommit": False},
+
+def _dsn():
+    dsn = current_app.config["DATABASE_URL"]
+    if not dsn:
+        raise RuntimeError(
+            "DATABASE_URL is not set. Point it at a PostgreSQL database "
+            "(on Render: the Internal Database URL of the Postgres instance)."
         )
-    return _pool
+    return dsn
+
+
+def connect():
+    """A brand-new connection, owned by whoever asks for it.
+
+    Deliberately NOT a shared pool. gunicorn forks worker processes, and a
+    connection opened before the fork is inherited by every child, which then
+    write over each other on the same TLS socket — in production that surfaced
+    as `SSL error: decryption failed or bad record mac` on the first write.
+    Connecting per request keeps each connection owned by exactly one process
+    and one request, which at this app's traffic costs a few milliseconds over
+    Render's internal network and removes that whole class of failure.
+    """
+    return Connection(psycopg.connect(_dsn(), autocommit=False))
 
 
 def get_db():
-    """Request-scoped connection, borrowed from the pool and returned in
-    teardown. Mirrors the previous get_db() contract exactly."""
+    """Request-scoped connection, closed again in teardown."""
     if "db" not in g:
-        g._db_cm = get_pool().connection()
-        g.db = Connection(g._db_cm.__enter__())
+        g.db = connect()
     return g.db
 
 
 def close_db(e=None):
-    cm = g.pop("_db_cm", None)
-    g.pop("db", None)
-    if cm is not None:
-        # psycopg's pool context manager commits on clean exit and rolls back
-        # if an exception is passed in, then returns the connection to the pool.
-        cm.__exit__(type(e) if e else None, e, None)
+    db = g.pop("db", None)
+    if db is not None:
+        try:
+            if e is None:
+                db.commit()
+            else:
+                db.rollback()
+        except psycopg.Error:
+            pass
+        db.close()
 
 
 def init_db(app):
@@ -123,10 +127,12 @@ def init_db(app):
     with open(schema_path, "r") as f:
         schema_sql = f.read()
     with app.app_context():
-        db = get_db()
-        db.raw.execute(schema_sql)
-        db.commit()
-        close_db()
+        db = connect()
+        try:
+            db.raw.execute(schema_sql)
+            db.commit()
+        finally:
+            db.close()
 
 
 def database_is_empty(app):
@@ -134,15 +140,13 @@ def database_is_empty(app):
     seeding keys off. Checked by querying, not by looking for a file — the
     file-existence check the SQLite version used has no equivalent here."""
     with app.app_context():
-        db = get_db()
+        db = connect()
         try:
-            row = db.execute("SELECT COUNT(*) AS c FROM programs").fetchone()
-            return row["c"] == 0
+            return db.execute("SELECT COUNT(*) AS c FROM programs").fetchone()["c"] == 0
         except psycopg.Error:
-            db.rollback()
             return True
         finally:
-            close_db()
+            db.close()
 
 
 def register_db(app):
