@@ -8,6 +8,8 @@ Calendly, etc.) later without changing anything upstream of it.
 """
 import datetime
 
+from ..db import UTC_NOW_ISO
+
 SLOT_TIMES = [(10, 0), (14, 0)]  # 10:00 AM and 2:00 PM, in whatever timezone the server runs in
 DAYS_AHEAD = 14
 
@@ -37,13 +39,13 @@ def get_available_slots(db, count=8):
 
 
 def book_consultation(db, user_id, program_id, phone, goal, experience_level, scheduled_at_iso):
-    cur = db.execute(
+    new_id = db.insert_id(
         """INSERT INTO consultations (user_id, program_id, phone, goal, experience_level, scheduled_at)
            VALUES (?, ?, ?, ?, ?, ?)""",
         (user_id, program_id, phone, goal, experience_level, scheduled_at_iso),
     )
     db.commit()
-    return cur.lastrowid
+    return new_id
 
 
 def get_upcoming_for_user(db, user_id):
@@ -52,7 +54,7 @@ def get_upcoming_for_user(db, user_id):
         SELECT c.*, p.name AS program_name, p.slug AS program_slug
         FROM consultations c
         JOIN programs p ON p.id = c.program_id
-        WHERE c.user_id = ? AND c.status = 'scheduled' AND c.scheduled_at >= datetime('now')
+        WHERE c.user_id = ? AND c.status = 'scheduled' AND c.scheduled_at >= """ + UTC_NOW_ISO + """
         ORDER BY c.scheduled_at ASC
         """,
         (user_id,),

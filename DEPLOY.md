@@ -1,55 +1,49 @@
-# Getting Coach Tia Fitness live on Render
+# Running Coach Tia Fitness on Render
 
-This app is ready to deploy as-is. Here's exactly what to do.
+The app runs as two pieces on Render:
 
-## What you'll need to do yourself (about 5 minutes)
+| Piece | What it is | Roughly |
+|---|---|---|
+| Web service | the app itself (`gunicorn`, from this repo) | $7/month |
+| PostgreSQL | where all the data actually lives | $6/month + storage |
 
-1. Go to **render.com** and sign up for a free account (Google sign-in is the fastest way).
-2. Once you're in, click **New +** → **Web Service**.
-3. Render will ask to connect a code repository (GitHub). If you don't already
-   have a GitHub account, create one free at **github.com** — this is where
-   the app's code will live so Render can pull it and deploy it.
-4. Tell me once you've got both accounts and are logged into Render — from
-   there I can push the code up and walk you through the rest of the Render
-   dashboard (service name, environment variables) with you.
+## Why there's a database and not just the app
 
-## What's already done (so this goes fast once you're signed up)
+The web service's filesystem is temporary. Every deploy starts it from a
+clean disk. The app originally kept its data in a SQLite file sitting on
+that disk, which meant every signup, lead, purchase and completed workout
+was wiped the next time code shipped — silently, with no error anywhere.
 
-- `requirements.txt` — every package the app needs
-- `Procfile` — tells Render how to run the app in production (`gunicorn`,
-  not the dev server)
-- The database auto-creates itself and loads all 10 programs + a coach
-  login the very first time the app boots on a fresh host — no manual setup
-  step needed after deploy.
+Data now lives in PostgreSQL, which is a separate service with its own
+storage and its own backups, so deploys don't touch it.
 
-## Environment variables to set in Render's dashboard
+## Environment variables on the web service
 
 | Key | Value | Why |
 |---|---|---|
+| `DATABASE_URL` | the Postgres **Internal Database URL** from its Render page | the app will not start without it |
 | `SECRET_KEY` | any long random string | keeps login sessions stable across restarts |
-| `GHL_WEBHOOK_URL` | (leave blank for now) | set this once your GoHighLevel inbound webhook is ready — every funnel event is already wired to fire here |
+| `GHL_WEBHOOK_URL` | (optional) | set once the GoHighLevel inbound webhook is ready — every funnel event is already wired to fire at it |
 
-## One honest caveat: the database will reset on redeploys
+Use the **Internal** database URL, not the external one: internal traffic
+stays inside Render, is faster, and isn't exposed to the public internet.
 
-Render's free web service tier doesn't include persistent storage — every
-time new code is deployed, it starts from a clean disk, so the database
-(SQLite file) resets back to the seeded catalog and any purchases/leads
-made in between are lost. For a real go-live, the fix is either:
+## First boot
 
-- Render's paid **Disk** add-on (a few dollars/month, mounted storage that
-  survives redeploys), or
-- moving to a real hosted database (Postgres) — a bigger but more
-  future-proof step, especially once real payments are wired in.
+On startup the app creates any missing tables, then checks whether the
+catalog is empty. If it is — a genuinely new database — it loads the ten
+programs and their sample workouts and creates the coach login. On every
+boot after that it finds data already there and leaves it alone, so
+redeploys never duplicate or reset the catalog.
 
-Neither is needed to get you a working, clickable, live link today — just
-flagging it so there's no surprise later if a demo purchase seems to
-"disappear" after I ship a code update.
+## Still to do before taking real money
 
-## Also still simulated, not yet live
-
-- Payments (no live Stripe key configured anywhere)
-- GHL webhook delivery (fires and logs correctly, just needs the real
-  webhook URL once your GHL automation is ready)
-
-Both are prepped and easy to flip on for real — they just need accounts/
-keys only you can create.
+- **Payments are not live.** Checkout grants access without charging a card.
+  The funnel structure and the database writes around it are real; only the
+  charge itself is missing, and it needs a Stripe account.
+- **Change the coach password.** The seeded admin login is
+  `coach@coachtiafitness.com` with a default password. That was low-risk
+  when the database reset constantly; now that data persists, it needs
+  changing before the site gets any real traffic.
+- **GoHighLevel webhook URL** is not set, so funnel events are logged
+  rather than delivered.

@@ -32,12 +32,12 @@ def verify_password(password: str, password_hash: str, password_salt: str) -> bo
 def create_user(email: str, password: str, name: str, role: str = "member"):
     db = get_db()
     password_hash, salt = hash_password(password)
-    cur = db.execute(
+    new_id = db.insert_id(
         "INSERT INTO users (email, password_hash, password_salt, name, role) VALUES (?, ?, ?, ?, ?)",
         (email.strip().lower(), password_hash, salt, name.strip(), role),
     )
     db.commit()
-    return get_user_by_id(cur.lastrowid)
+    return get_user_by_id(new_id)
 
 
 def get_user_by_email(email: str):

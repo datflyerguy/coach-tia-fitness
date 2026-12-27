@@ -4,6 +4,8 @@ model that makes the member dashboard dynamic instead of hardcoded per user.
 import secrets
 import string
 
+from ..db import UTC_NOW
+
 
 def get_user_programs(db, user_id):
     """Every program this user currently owns, with live progress stats."""
@@ -50,8 +52,9 @@ def user_has_access(db, user_id, program_id):
 
 def grant_access(db, user_id, program_id, source="admin_grant"):
     db.execute(
-        """INSERT OR IGNORE INTO product_access (user_id, program_id, source)
-           VALUES (?, ?, ?)""",
+        """INSERT INTO product_access (user_id, program_id, source)
+           VALUES (?, ?, ?)
+           ON CONFLICT (user_id, program_id) DO NOTHING""",
         (user_id, program_id, source),
     )
     db.commit()
@@ -84,7 +87,9 @@ def redeem_activation_code(db, code, user_id):
         return {"ok": False, "error": "That activation code has already been used."}
 
     db.execute(
-        "UPDATE activation_codes SET is_redeemed = 1, redeemed_by = ?, redeemed_at = datetime('now') WHERE id = ?",
+        "UPDATE activation_codes SET is_redeemed = 1, redeemed_by = ?, redeemed_at = "
+        + UTC_NOW
+        + " WHERE id = ?",
         (user_id, row["id"]),
     )
     grant_access(db, user_id, row["program_id"], source="activation_code")
@@ -107,7 +112,8 @@ def get_completed_workout_ids(db, user_id, program_id):
 
 def mark_workout_complete(db, user_id, workout_id):
     db.execute(
-        "INSERT OR IGNORE INTO workout_completions (user_id, workout_id) VALUES (?, ?)",
+        """INSERT INTO workout_completions (user_id, workout_id) VALUES (?, ?)
+           ON CONFLICT (user_id, workout_id) DO NOTHING""",
         (user_id, workout_id),
     )
     db.commit()
@@ -117,7 +123,7 @@ def get_current_streak(db, user_id):
     """Consecutive-day streak, counting any day with at least one completion."""
     rows = db.execute(
         """
-        SELECT DISTINCT date(completed_at) AS d
+        SELECT DISTINCT substr(completed_at, 1, 10) AS d
         FROM workout_completions
         WHERE user_id = ?
         ORDER BY d DESC
@@ -130,9 +136,9 @@ def get_current_streak(db, user_id):
     import datetime
 
     dates = [datetime.date.fromisoformat(r["d"]) for r in rows]
-    # SQLite's datetime('now') is UTC, so "today" for streak purposes must
-    # be computed in UTC too, not local server time (they can disagree by a
-    # day right around midnight in either direction).
+    # completed_at is stored in UTC, so "today" for streak purposes must be
+    # computed in UTC too, not local server time (they can disagree by a day
+    # right around midnight in either direction).
     today = datetime.datetime.utcnow().date()
     streak = 0
     cursor = today

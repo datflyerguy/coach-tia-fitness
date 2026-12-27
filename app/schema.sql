@@ -1,25 +1,29 @@
--- Coach Tia Fitness — core schema
--- SQLite. Kept deliberately close to a normal relational model so a later
--- migration to Postgres (via SQLAlchemy/Prisma) is a straight port, not a
--- redesign.
-
-PRAGMA foreign_keys = ON;
+-- Coach Tia Fitness — core schema (PostgreSQL)
+--
+-- Ported from the original SQLite schema. Two choices worth knowing about:
+--
+--  * Boolean-ish columns stay INTEGER (0/1) rather than becoming BOOLEAN, so
+--    every existing query and template that tests `active = 1` or reads
+--    `is_redeemed` keeps working unchanged.
+--  * Timestamps stay TEXT in UTC ('YYYY-MM-DD HH:MM:SS'), the exact format
+--    SQLite's datetime('now') produced, so stored values and anything that
+--    parses or displays them behave identically.
 
 CREATE TABLE IF NOT EXISTS users (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    id              SERIAL PRIMARY KEY,
     email           TEXT NOT NULL UNIQUE,
     password_hash   TEXT NOT NULL,
     password_salt   TEXT NOT NULL,
     name            TEXT NOT NULL,
     role            TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('member', 'admin')),
-    created_at      TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at      TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD HH24:MI:SS')
 );
 
 -- The catalog of purchasable/ownable products. FitBox, Resistance Bar,
 -- Glute Growth, Glute Growth Academy, Coach Tia+, Virtual Coaching,
 -- Train with Tia all live here as rows, not hardcoded pages.
 CREATE TABLE IF NOT EXISTS programs (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    id              SERIAL PRIMARY KEY,
     slug            TEXT NOT NULL UNIQUE,
     name            TEXT NOT NULL,
     category        TEXT NOT NULL, -- fitbox | resistance_bar | glute_growth | glute_growth_academy | coach_tia_plus | virtual_coaching | train_with_tia
@@ -29,33 +33,33 @@ CREATE TABLE IF NOT EXISTS programs (
     is_membership   INTEGER NOT NULL DEFAULT 0, -- 1 = recurring access (e.g. Coach Tia+)
     price_cents     INTEGER,
     active          INTEGER NOT NULL DEFAULT 1,
-    created_at      TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at      TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD HH24:MI:SS')
 );
 
 CREATE TABLE IF NOT EXISTS workouts (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    id              SERIAL PRIMARY KEY,
     program_id      INTEGER NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
     order_index     INTEGER NOT NULL,
     title           TEXT NOT NULL,
     description     TEXT,
     video_url       TEXT,
     duration_minutes INTEGER,
-    created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at      TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD HH24:MI:SS'),
     UNIQUE(program_id, order_index)
 );
 
 -- Reusable exercise library, independent of any one workout, per the
 -- "reusable exercise library" requirement in the brief.
 CREATE TABLE IF NOT EXISTS exercises (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    id              SERIAL PRIMARY KEY,
     name            TEXT NOT NULL,
     description     TEXT,
     video_url       TEXT,
-    created_at      TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at      TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD HH24:MI:SS')
 );
 
 CREATE TABLE IF NOT EXISTS workout_exercises (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    id              SERIAL PRIMARY KEY,
     workout_id      INTEGER NOT NULL REFERENCES workouts(id) ON DELETE CASCADE,
     exercise_id     INTEGER NOT NULL REFERENCES exercises(id) ON DELETE CASCADE,
     order_index     INTEGER NOT NULL DEFAULT 0,
@@ -67,34 +71,34 @@ CREATE TABLE IF NOT EXISTS workout_exercises (
 -- Who owns access to what. A user can own multiple programs at once; the
 -- member dashboard is a query over this table, never hardcoded per-user.
 CREATE TABLE IF NOT EXISTS product_access (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    id              SERIAL PRIMARY KEY,
     user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     program_id      INTEGER NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
     source          TEXT NOT NULL DEFAULT 'admin_grant', -- activation_code | purchase | admin_grant
-    granted_at      TEXT NOT NULL DEFAULT (datetime('now')),
+    granted_at      TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD HH24:MI:SS'),
     expires_at      TEXT, -- null = lifetime/no expiry; used for memberships later
     UNIQUE(user_id, program_id)
 );
 
 -- FitBox / Resistance Bar physical-product activation codes.
 CREATE TABLE IF NOT EXISTS activation_codes (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    id              SERIAL PRIMARY KEY,
     code            TEXT NOT NULL UNIQUE,
     program_id      INTEGER NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
     is_redeemed     INTEGER NOT NULL DEFAULT 0,
     redeemed_by     INTEGER REFERENCES users(id) ON DELETE SET NULL,
     redeemed_at     TEXT,
     batch_note      TEXT, -- e.g. "Sept 2026 print run"
-    created_at      TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at      TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD HH24:MI:SS')
 );
 
 -- Per-workout completion, which is what progress %, streaks and sequential
 -- unlocking are all computed from.
 CREATE TABLE IF NOT EXISTS workout_completions (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    id              SERIAL PRIMARY KEY,
     user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     workout_id      INTEGER NOT NULL REFERENCES workouts(id) ON DELETE CASCADE,
-    completed_at    TEXT NOT NULL DEFAULT (datetime('now')),
+    completed_at    TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD HH24:MI:SS'),
     UNIQUE(user_id, workout_id)
 );
 
@@ -107,12 +111,12 @@ CREATE INDEX IF NOT EXISTS idx_completions_user ON workout_completions(user_id);
 -- creating a login. GHL webhook calls fire from wherever a lead row is
 -- inserted or updated (see app/blueprints/public/routes.py).
 CREATE TABLE IF NOT EXISTS leads (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    id              SERIAL PRIMARY KEY,
     email           TEXT NOT NULL UNIQUE,
     name            TEXT,
     source          TEXT NOT NULL DEFAULT 'kickstart', -- kickstart | tripwire | other
     converted_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    created_at      TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at      TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD HH24:MI:SS')
 );
 
 CREATE INDEX IF NOT EXISTS idx_leads_email ON leads(email);
@@ -122,7 +126,7 @@ CREATE INDEX IF NOT EXISTS idx_leads_email ON leads(email);
 -- instead. Tia closes the actual sale on the call; this table is her
 -- calendar + the lead context she needs going into it.
 CREATE TABLE IF NOT EXISTS consultations (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    id              SERIAL PRIMARY KEY,
     user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     program_id      INTEGER NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
     phone           TEXT,
@@ -130,7 +134,7 @@ CREATE TABLE IF NOT EXISTS consultations (
     experience_level TEXT,
     scheduled_at    TEXT NOT NULL, -- ISO datetime of the booked slot
     status          TEXT NOT NULL DEFAULT 'scheduled', -- scheduled | completed | canceled
-    created_at      TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at      TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD HH24:MI:SS')
 );
 
 CREATE INDEX IF NOT EXISTS idx_consultations_scheduled ON consultations(scheduled_at);

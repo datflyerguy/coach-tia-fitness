@@ -2,7 +2,7 @@ import os
 from flask import Flask
 
 import config as app_config
-from .db import register_db, init_db
+from .db import register_db, init_db, database_is_empty
 
 
 def create_app():
@@ -11,24 +11,24 @@ def create_app():
     app.config["JWT_SECRET"] = app_config.JWT_SECRET
     app.config["JWT_ALGORITHM"] = app_config.JWT_ALGORITHM
     app.config["JWT_EXPIRES_SECONDS"] = app_config.JWT_EXPIRES_SECONDS
-    app.config["DATABASE_PATH"] = app_config.DATABASE_PATH
+    app.config["DATABASE_URL"] = app_config.DATABASE_URL
     app.config["BRAND_NAME"] = app_config.BRAND_NAME
     app.config["GHL_WEBHOOK_URL"] = app_config.GHL_WEBHOOK_URL
 
     register_db(app)
 
-    is_first_boot = not os.path.exists(app_config.DATABASE_PATH)
-    if is_first_boot:
+    # Make sure the tables exist, then seed the catalog only if this is a
+    # genuinely empty database. Unlike the previous SQLite setup, the data
+    # now outlives deploys — so "first boot" is decided by querying the
+    # database, never by whether a file happens to be on this container.
+    try:
         init_db(app)
-        # Fresh database (e.g. first deploy on a new host) — load the
-        # program catalog + demo admin/member accounts the same way local
-        # dev does, so the app isn't blank on first visit.
-        try:
+        if database_is_empty(app):
             with app.app_context():
                 import seed
                 seed.run()
-        except Exception as exc:  # never let seeding crash boot
-            app.logger.warning("Seed skipped/failed: %s", exc)
+    except Exception as exc:  # never let setup/seeding crash boot
+        app.logger.warning("Database setup skipped/failed: %s", exc)
 
     from .blueprints.public.routes import public_bp
     from .blueprints.member.routes import member_bp

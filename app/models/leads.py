@@ -5,12 +5,12 @@ def upsert_lead(db, email, name, source="kickstart"):
         db.execute("UPDATE leads SET name = ?, source = ? WHERE id = ?", (name, source, existing["id"]))
         db.commit()
         return existing["id"]
-    cur = db.execute(
+    new_id = db.insert_id(
         "INSERT INTO leads (email, name, source) VALUES (?, ?, ?)",
         (email, name, source),
     )
     db.commit()
-    return cur.lastrowid
+    return new_id
 
 
 def mark_lead_converted(db, email, user_id):

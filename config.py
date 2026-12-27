@@ -2,11 +2,12 @@ import os
 import secrets
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
-INSTANCE_DIR = os.path.join(BASE_DIR, "instance")
-# Overridable so a host with a persistent disk (e.g. Render's paid Disk
-# add-on, mounted at /var/data) can point the DB there instead of the
-# app's own ephemeral container filesystem, which resets on every deploy.
-DATABASE_PATH = os.environ.get("DATABASE_PATH") or os.path.join(INSTANCE_DIR, "coach_tia.sqlite3")
+
+# PostgreSQL connection string. This is the one piece of configuration the
+# app cannot run without: data lives in Postgres rather than in a file on the
+# web server, because the web server's filesystem is wiped on every deploy.
+# On Render, set this to the Postgres instance's INTERNAL Database URL.
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
 
 # In production, set SECRET_KEY and JWT_SECRET as real environment variables.
 # Falling back to a per-process random secret in dev so sessions still work,
